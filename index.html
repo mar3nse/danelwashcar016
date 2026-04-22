@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Wash Control v9.0 (Cloud)</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+
+        :root {
+            --bg: #0f172a; --card: #1e293b; --text: #f8fafc;
+            --text-muted: #94a3b8; --accent: #38b2ac;
+            --border: #334155; --danger: #ef4444; --success: #10b981; --boss: #f59e0b;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; margin: 0; padding: 10px; font-size: 16px; }
+        .hidden { display: none !important; }
+        
+        .container { max-width: 100%; margin: 0 auto; padding-bottom: 40px; }
+        input, select { background: #0f172a !important; color: #fff !important; border: 1px solid var(--border); padding: 12px; border-radius: 10px; width: 100%; font-size: 16px; outline: none; }
+        
+        .btn { padding: 14px 20px; border-radius: 10px; border: none; font-weight: 700; cursor: pointer; font-size: 14px; text-align: center; color: white; transition: 0.2s; }
+        .btn:active { transform: scale(0.98); }
+        .btn-add { background: var(--accent); }
+        .btn-shop { background: #334155; }
+        .btn-back { background: transparent; border: 1px solid var(--border); color: var(--text); padding: 10px 15px; }
+        .btn-boss { background: var(--boss); color: #000; }
+        .btn-log { background: #6366f1; }
+        
+        /* Экраны */
+        .center-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80vh; gap: 15px; }
+        .login-box { background: var(--card); padding: 30px; border-radius: 20px; border: 1px solid var(--border); width: 100%; max-width: 350px; display: flex; flex-direction: column; gap: 15px; }
+        .day-card { background: var(--card); padding: 20px; border-radius: 15px; border: 1px solid var(--border); width: 100%; display: flex; justify-content: space-between; align-items: center; cursor: pointer; margin-bottom: 10px; }
+        
+        /* Сетка кассы */
+        .panel { background: var(--card); padding: 15px; border-radius: 16px; margin-bottom: 15px; border: 1px solid var(--border); }
+        .flex-group { display: flex; flex-wrap: wrap; gap: 10px; }
+        .input-box { flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 5px; }
+        .input-box label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .stat-card { background: var(--card); padding: 15px; border-radius: 12px; border-left: 4px solid var(--accent); }
+        .stat-card h4 { margin: 0; font-size: 11px; text-transform: uppercase; color: var(--text-muted); }
+        .stat-card p { margin: 8px 0 0; font-size: 18px; font-weight: 800; }
+        
+        /* Таблица */
+        .table-wrap { overflow-x: auto; background: var(--card); border-radius: 16px; border: 1px solid var(--border); }
+        table { width: 100%; border-collapse: collapse; min-width: 700px; }
+        th { background: #0b1120; padding: 12px; font-size: 12px; text-align: left; color: var(--text-muted); }
+        td { padding: 12px; border-bottom: 1px solid var(--border); }
+        
+        .token-row { display: flex; align-items: center; gap: 5px; margin-bottom: 5px; }
+        .plus-500 { background: none; border: 1px dashed var(--accent); color: var(--accent); width: 100%; padding: 8px; border-radius: 8px; font-weight: 700; }
+
+        /* Модалки */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--bg); z-index: 9999; overflow-y: auto; padding: 20px; }
+        .log-row { padding: 15px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        .sys-log-row { padding: 10px; border-bottom: 1px solid var(--border); font-size: 14px; }
+    </style>
+</head>
+<body>
+
+<div id="screen-login" class="container center-screen">
+    <h2>Вход в Систему</h2>
+    <div class="login-box">
+        <input type="text" id="loginUser" placeholder="Логин">
+        <input type="password" id="loginPass" placeholder="Пароль">
+        <button class="btn btn-add" onclick="doLogin()">Войти</button>
+    </div>
+</div>
+
+<div id="screen-days" class="container hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+        <h2>Рабочие смены</h2>
+        <div style="display:flex; gap:10px;">
+            <button id="btnSystemLogs" class="btn btn-boss hidden" style="padding:10px 15px;" onclick="showModal('sysLogModal')">Системные Логи</button>
+            <button class="btn btn-add" style="padding:10px 15px;" onclick="createNewDay()">+ Новый день</button>
+        </div>
+    </div>
+    <div id="daysList"></div>
+    <button class="btn btn-shop" style="margin-top:20px; width:100%;" onclick="logout()">🚪 Выйти из аккаунта (<span id="currentUserLabel"></span>)</button>
+</div>
+
+<div id="screen-workspace" class="container hidden">
+    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; margin-bottom:15px; gap:10px;">
+        <button class="btn btn-back" onclick="goBackToDays()">⬅ Назад</button>
+        <div style="display:flex; gap:10px;">
+            <button class="btn btn-log" onclick="showModal('cashLogModal')">📑 Логи кассы</button>
+            <button class="btn" style="background:#10b981;" onclick="exportExcel()">📥 Excel</button>
+        </div>
+    </div>
+
+    <div class="panel flex-group">
+        <div class="input-box"><label>Дата</label><input type="date" id="dDate" onchange="updShift('date', this.value)"></div>
+        <div class="input-box"><label>Начало</label><input type="time" id="dStart" onchange="updShift('start', this.value)"></div>
+        <div class="input-box"><label>Конец</label><input type="time" id="dEnd" onchange="updShift('end', this.value)"></div>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card"><h4>Касса (Итог)</h4><p id="vTotal">0</p></div>
+        <div class="stat-card" style="border-left-color:var(--success)"><h4>Нал</h4><p id="vCash">0</p></div>
+        <div class="stat-card" style="border-left-color:#3b82f6"><h4>Каспи</h4><p id="vKaspi">0</p></div>
+        <div class="stat-card" style="border-left-color:#a855f7"><h4>Жетоны</h4><p id="vTokens">0</p></div>
+    </div>
+
+    <div class="panel">
+        <label style="font-size:12px; color:var(--text-muted)">РУЧНАЯ КОРРЕКТИРОВКА КАССЫ:</label>
+        <div class="flex-group" style="margin-top:10px;">
+            <input type="number" id="manualSum" placeholder="Сумма" style="flex:1">
+            <input type="text" id="manualReason" placeholder="Причина (Обязательно)" style="flex:1">
+            <button class="btn" style="background:var(--success); width:50px;" onclick="addManualFund(true)">+</button>
+            <button class="btn" style="background:var(--danger); width:50px;" onclick="addManualFund(false)">-</button>
+        </div>
+    </div>
+
+    <div class="panel" style="display:flex; flex-direction:column; gap:10px;">
+        <input type="text" id="nPlate" placeholder="Введи гос. номер..." onkeypress="if(event.key=='Enter') addCar()">
+        <button class="btn btn-add" onclick="addCar()">+ ДОБАВИТЬ МАШИНУ</button>
+        <div style="display:flex; gap:10px;">
+            <button class="btn btn-shop" style="flex:1" onclick="addShop('Тряпка', 700)">Тряпка (700)</button>
+            <button class="btn btn-shop" style="flex:1" onclick="addShop('Антифриз', 1500)">Антифриз (1500)</button>
+        </div>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Гос.номер</th>
+                    <th>1000 ₸</th>
+                    <th>500 ₸ (Жетоны)</th>
+                    <th>Заезд / Выезд</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="carBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="cashLogModal" class="modal">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+        <h3>Логи кассы (За день)</h3>
+        <button class="btn btn-shop" onclick="closeModal('cashLogModal')">ЗАКРЫТЬ</button>
+    </div>
+    <div id="cashLogContent" class="panel" style="background:#0f172a;"></div>
+</div>
+
+<div id="sysLogModal" class="modal">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+        <h3 style="color:var(--boss)">Системные Логи (BOSS)</h3>
+        <button class="btn btn-shop" onclick="closeModal('sysLogModal')">ЗАКРЫТЬ</button>
+    </div>
+    <div id="sysLogContent" class="panel" style="background:#0f172a;"></div>
+</div>
+
+<script>
+    // --- ПОДКЛЮЧЕНИЕ К SUPABASE ---
+    const SUPABASE_URL = 'https://kvaahlhdsabvqaizqrrb.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_jRzbULmfYElL5GRk2C76lQ_EXQciyNj';
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    // --- ДАННЫЕ И НАСТРОЙКИ ---
+    const ACCOUNTS = {
+        'ArturBOSS': { pass: '56564848Ee', role: 'admin' },
+        'Asel': { pass: '2pizza', role: 'user' },
+        'Operator': { pass: 'Danel016', role: 'user' }
+    };
+
+    let db = { days: [], sysLogs: [] };
+    let activeUser = null;
+    let activeRole = null;
+    let activeDayId = null;
+
+    // --- ФУНКЦИИ ОБЛАЧНОГО СОХРАНЕНИЯ (ЗАМЕНА LOCALSTORAGE) ---
+    async function initDB() {
+        try {
+            const { data, error } = await supabase.from('app_data').select('content').eq('id', 'main_db').single();
+            if (data && data.content) {
+                db = data.content;
+            }
+        } catch (err) {
+            console.error("Ошибка загрузки БД:", err);
+        }
+    }
+    
+    // Загружаем данные из облака при открытии страницы
+    initDB();
+
+    async function saveDB() { 
+        await supabase.from('app_data').update({ content: db }).eq('id', 'main_db'); 
+    }
+
+    function getTime() { return new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
+    
+    // --- ЛОГИРОВАНИЕ ---
+    function logSys(msg) {
+        const date = new Date().toLocaleString('ru-RU');
+        db.sysLogs.unshift(`[${date}] ${msg}`);
+        saveDB();
+    }
+
+    function logCash(msg, amt = 0) {
+        const day = getActiveDay();
+        if(!day) return;
+        const id = Date.now();
+        day.logs.unshift({ id, time: getTime(), user: activeUser, msg, amt });
+        saveDB();
+    }
+
+    // --- НАВИГАЦИЯ ---
+    function switchScreen(screenId) {
+        document.querySelectorAll('.container').forEach(el => el.classList.add('hidden'));
+        document.getElementById(screenId).classList.remove('hidden');
+    }
+
+    function showModal(id) { 
+        document.getElementById(id).style.display = 'block'; 
+        if(id === 'cashLogModal') renderCashLogs();
+        if(id === 'sysLogModal') renderSysLogs();
+    }
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+    // --- АВТОРИЗАЦИЯ ---
+    function doLogin() {
+        const u = document.getElementById('loginUser').value.trim();
+        const p = document.getElementById('loginPass').value.trim();
+        
+        // Перед входом подтягиваем самые свежие данные из базы
+        initDB().then(() => {
+            if(ACCOUNTS[u] && ACCOUNTS[u].pass === p) {
+                activeUser = u;
+                activeRole = ACCOUNTS[u].role;
+                document.getElementById('loginUser').value = '';
+                document.getElementById('loginPass').value = '';
+                document.getElementById('currentUserLabel').innerText = u;
+                
+                logSys(`Пользователь ${u} успешно авторизовался.`);
+                
+                // Если Босс - показываем кнопку сислогов
+                document.getElementById('btnSystemLogs').classList.toggle('hidden', activeRole !== 'admin');
+                
+                renderDays();
+                switchScreen('screen-days');
+            } else {
+                alert('Неверный логин или пароль!');
+                logSys(`Неудачная попытка входа: Логин "${u}", Пароль "${p}"`);
+            }
+        });
+    }
+
+    function logout() { 
+        logSys(`Пользователь ${activeUser} вышел из системы.`);
+        activeUser = null; activeRole = null; 
+        switchScreen('screen-login'); 
+    }
+
+    // --- ДНИ ---
+    function renderDays() {
+        const list = document.getElementById('daysList');
+        if(db.days.length === 0) { list.innerHTML = '<p style="text-align:center;">Нет смен</p>'; return; }
+        
+        list.innerHTML = db.days.map(d => {
+            let total = d.manualFunds.reduce((a, b) => a + b.amt, 0);
+            d.cars.forEach(c => {
+                if(c.p1000 !== '-') total += 1000;
+                c.p500s.forEach(p => { if(p !== '-') total += 500; });
+            });
+            d.shop.forEach(s => total += s.price);
+
+            return `
+            <div class="day-card" onclick="openDay(${d.id})">
+                <div>
+                    <h3 style="margin:0 0 5px 0;">${d.date} <small>(${d.start}-${d.end})</small></h3>
+                    <small style="color:var(--text-muted)">Касса: ${total} ₸</small>
+                </div>
+                <span style="font-size:24px; color:var(--accent);">➔</span>
+            </div>
+        `}).reverse().join('');
+    }
+
+    function createNewDay() {
+        const dateStr = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD для input[type=date]
+        const newDay = {
+            id: Date.now(), date: dateStr, start: getTime(), end: '21:00',
+            cars: [], shop: [], manualFunds: [], logs: []
+        };
+        db.days.push(newDay);
+        logSys(`Пользователь ${activeUser} создал новую смену: ${dateStr}`);
+        saveDB(); renderDays();
+    }
+
+    function openDay(id) {
+        activeDayId = id;
+        const day = getActiveDay();
+        
+        document.getElementById('dDate').value = day.date;
+        document.getElementById('dStart').value = day.start;
+        document.getElementById('dEnd').value = day.end;
+        
+        logSys(`Пользователь ${activeUser} зашел в смену от ${day.date}`);
+        
+        switchScreen('screen-workspace');
+        renderWorkspace();
+    }
+
+    function goBackToDays() { activeDayId = null; renderDays(); switchScreen('screen-days'); }
+
+    // --- РАБОЧЕЕ ПРОСТРАНСТВО ---
+    function getActiveDay() { return db.days.find(d => d.id === activeDayId); }
+    function updShift(field, val) { getActiveDay()[field] = val; saveDB(); logCash(`Изменил настройки смены (${field}) на ${val}`); }
+
+    function renderWorkspace() {
+        const day = getActiveDay();
+        const body = document.getElementById('carBody');
+        body.innerHTML = '';
+        
+        let cSum = 0, kSum = 0, tCount = 0;
+
+        day.cars.forEach((c, i) => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><input style="border:none; font-weight:700; width:100px; padding:5px;" value="${c.plate}" onchange="updCar(${i},'plate',this.value)"></td>
+                <td>${sel(i, 'p1000', c.p1000)}</td>
+                <td>
+                    <div style="display:flex; flex-direction:column; gap:5px;">
+                        ${c.p500s.map((p, pi) => `
+                            <div class="token-row">
+                                ${sel(i, 'p500s', p, pi)}
+                                <button onclick="del500(${i},${pi})" style="border:none; background:none; color:var(--danger); font-size:18px;">✕</button>
+                            </div>
+                        `).join('')}
+                        <button class="plus-500" onclick="add500(${i})">+ 500</button>
+                    </div>
+                </td>
+                <td>
+                    <input type="time" value="${c.tIn}" onchange="updCar(${i},'tIn',this.value)" style="padding:5px; margin-bottom:5px;">
+                    <div style="display:flex; gap:5px;">
+                        <input type="time" value="${c.tOut}" onchange="updCar(${i},'tOut',this.value)" style="padding:5px;">
+                        <button onclick="setOut(${i})" style="background:var(--success); border:none; color:#fff; border-radius:5px; padding:5px;">Выезд</button>
+                    </div>
+                </td>
+                <td><button onclick="delC(${i})" style="border:none; background:none; color:var(--danger); font-size:20px;">✕</button></td>
+            `;
+            body.appendChild(tr);
+
+            if(c.p1000 !== '-') { tCount++; if(c.p1000 === 'Наличка') cSum += 1000; else if(c.p1000 === 'Каспи') kSum += 1000; }
+            c.p500s.forEach(p => { if(p !== '-') { tCount++; if(p === 'Наличка') cSum += 500; else if(p === 'Каспи') kSum += 500; } });
+        });
+
+        day.shop.forEach(s => cSum += s.price);
+        day.manualFunds.forEach(f => cSum += f.amt); // Ручные корректировки влияют на Нал
+
+        document.getElementById('vTotal').innerText = (cSum + kSum) + ' ₸';
+        document.getElementById('vCash').innerText = cSum + ' ₸';
+        document.getElementById('vKaspi').innerText = kSum + ' ₸';
+        document.getElementById('vTokens').innerText = tCount;
+    }
+
+    function sel(i, f, cur, pi = null) {
+        const o = ['Наличка', 'Каспи', 'Бесплатно', 'Автошкола', '-'];
+        let h = `<select style="padding:5px; font-size:14px;" onchange="updPay(${i},'${f}',this.value,${pi})">`;
+        o.forEach(opt => h += `<option value="${opt}" ${cur==opt?'selected':''}>${opt}</option>`);
+        return h + `</select>`;
+    }
+
+    // --- ФУНКЦИИ КАССЫ ---
+    function addCar() {
+        const p = document.getElementById('nPlate'); if(!p.value) return;
+        getActiveDay().cars.push({ plate: p.value.trim(), p1000: 'Наличка', p500s: [], tIn: getTime(), tOut: '' });
+        logCash(`Добавил машину: ${p.value.trim()}`, 1000);
+        p.value = ''; saveDB(); renderWorkspace();
+    }
+    
+    function add500(i) { 
+        const plate = getActiveDay().cars[i].plate;
+        getActiveDay().cars[i].p500s.push('Наличка'); 
+        logCash(`Добавил жетон (500) для машины ${plate}`, 500);
+        saveDB(); renderWorkspace(); 
+    }
+    
+    function del500(i, pi) { 
+        const plate = getActiveDay().cars[i].plate;
+        getActiveDay().cars[i].p500s.splice(pi, 1); 
+        logCash(`Удалил жетон (500) у машины ${plate}`, -500);
+        saveDB(); renderWorkspace(); 
+    }
+    
+    function addShop(name, price) { 
+        getActiveDay().shop.push({ name, price }); 
+        logCash(`Продал: ${name}`, price);
+        saveDB(); renderWorkspace(); 
+    }
+    
+    function addManualFund(isAdd) {
+        const sumEl = document.getElementById('manualSum');
+        const resEl = document.getElementById('manualReason');
+        if(!sumEl.value || !resEl.value) { alert('Введите сумму и причину!'); return; }
+        
+        let amt = Math.abs(parseInt(sumEl.value));
+        if(!isAdd) amt = -amt;
+        
+        getActiveDay().manualFunds.push({ amt, reason: resEl.value });
+        logCash(`Ручная корректировка: ${resEl.value}`, amt);
+        
+        sumEl.value = ''; resEl.value = '';
+        saveDB(); renderWorkspace();
+    }
+
+    function updCar(i, f, v) { 
+        const oldV = getActiveDay().cars[i][f];
+        getActiveDay().cars[i][f] = v; 
+        logCash(`Изменил данные машины (было: ${oldV}, стало: ${v})`);
+        saveDB(); renderWorkspace(); 
+    }
+    
+    function updPay(i, f, v, pi) {
+        if(f === 'p500s') getActiveDay().cars[i].p500s[pi] = v;
+        else getActiveDay().cars[i][f] = v;
+        logCash(`Изменил способ оплаты на: ${v}`);
+        saveDB(); renderWorkspace();
+    }
+
+    function setOut(i) { 
+        getActiveDay().cars[i].tOut = getTime(); 
+        logCash(`Нажал "Выезд" для машины ${getActiveDay().cars[i].plate}`);
+        saveDB(); renderWorkspace(); 
+    }
+    
+    function delC(i) {
+        if(confirm('Удалить машину?')) { 
+            const plate = getActiveDay().cars[i].plate;
+            getActiveDay().cars.splice(i,1); 
+            logCash(`ПОЛНОСТЬЮ УДАЛИЛ МАШИНУ: ${plate}`);
+            saveDB(); renderWorkspace(); 
+        }
+    }
+
+    // --- РЕНДЕР ЛОГОВ ---
+    function renderCashLogs() {
+        const logs = getActiveDay().logs;
+        document.getElementById('cashLogContent').innerHTML = logs.map(l => `
+            <div class="log-row">
+                <div style="font-size:14px;">
+                    <span style="color:var(--text-muted)">${l.time}</span> 
+                    <strong style="color:var(--accent)">[${l.user}]</strong><br>
+                    ${l.msg}
+                </div>
+                <strong style="color:${l.amt >= 0 ? 'var(--success)' : 'var(--danger)'}">
+                    ${l.amt !== 0 ? (l.amt > 0 ? '+' : '') + l.amt + ' ₸' : ''}
+                </strong>
+            </div>
+        `).join('');
+    }
+
+    function renderSysLogs() {
+        document.getElementById('sysLogContent').innerHTML = db.sysLogs.map(l => `
+            <div class="sys-log-row">${l}</div>
+        `).join('');
+    }
+
+    // --- EXCEL ---
+    function exportExcel() {
+        const day = getActiveDay();
+        logCash(`Скачал Excel отчет`);
+        let c = "\uFEFF№;Номер;Заезд;Выезд;1000(Оплата);500(шт)\n";
+        day.cars.forEach((x, i) => c += `${i+1};${x.plate};${x.tIn};${x.tOut};${x.p1000};${x.p500s.length}\n`);
+        const b = new Blob([c], {type: 'text/csv;charset=utf-8;'});
+        const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `Wash_${day.date}.csv`; a.click();
+    }
+</script>
+</body>
+</html>
