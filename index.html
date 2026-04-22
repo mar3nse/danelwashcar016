@@ -471,5 +471,37 @@
         const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `Wash_${day.date}.csv`; a.click();
     }
 </script>
+<script>
+async function doLogin() {
+    // 1. Собираем данные из полей
+    const username = document.getElementById('loginUser').value;
+    const password = document.getElementById('loginPass').value;
+
+    try {
+        // 2. Отправляем запрос на сервер
+        const response = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+        });
+
+        const data = await response.json();
+
+        // 3. Обрабатываем ответ
+        if (response.ok) {
+            // Сохраняем токен, чтобы сервер нас "узнавал" в следующих запросах
+            localStorage.setItem('token', data.token);
+            alert('Вход выполнен успешно!');
+            window.location.reload(); // Перезагружаем страницу для входа в систему
+        } else {
+            // Если пароль неверный
+            alert(data.error || 'Ошибка входа');
+        }
+    } catch (err) {
+        console.error('Ошибка:', err);
+        alert('Не удалось связаться с сервером');
+    }
+}
+</script>
 </body>
 </html>
